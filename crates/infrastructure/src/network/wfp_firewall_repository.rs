@@ -3,6 +3,7 @@
 use domain::repositories::{FirewallController, FirewallError};
 use domain::value_objects::IpCidr;
 use std::ffi::OsStr;
+
 use std::os::windows::ffi::OsStrExt;
 use std::sync::Mutex;
 
@@ -38,26 +39,26 @@ struct GUID {
     data4: [u8; 8],
 }
 
-fn make_guid(high: u128) -> GUID {
+fn make_guid(high: u64, low: u64) -> GUID {
     GUID {
-        data1: (high >> 96) as u32,
-        data2: (high >> 80) as u16,
-        data3: (high >> 64) as u16,
+        data1: (high >> 32) as u32,
+        data2: (high >> 16) as u16,
+        data3: high as u16,
         data4: [
-            (high >> 56) as u8,
-            (high >> 48) as u8,
-            (high >> 40) as u8,
-            (high >> 32) as u8,
-            (high >> 24) as u8,
-            (high >> 16) as u8,
-            (high >> 8) as u8,
-            high as u8,
+            (low >> 56) as u8,
+            (low >> 48) as u8,
+            (low >> 40) as u8,
+            (low >> 32) as u8,
+            (low >> 24) as u8,
+            (low >> 16) as u8,
+            (low >> 8) as u8,
+            low as u8,
         ],
     }
 }
 
-fn provider_guid() -> GUID { make_guid(0xfea7a1b0_2a3b_4c5d_8e9f_0a1b2c3d4e5f) }
-fn sublayer_guid() -> GUID { make_guid(0xfea7a1b0_2a3b_4c5d_8e9f_0a1b2c3d4e60) }
+fn provider_guid() -> GUID { make_guid(0xfea7a1b0_2a3b, 0x4c5d_8e9f_0a1b_2c3d_4e5f) }
+fn sublayer_guid() -> GUID { make_guid(0xfea7a1b0_2a3b, 0x4c5d_8e9f_0a1b_2c3d_4e60) }
 
 const ALE_AUTH_CONNECT_V4: GUID = GUID {
     data1: 0xa6b1b3d5,
@@ -94,6 +95,7 @@ struct FWPM_SUBLAYER {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 struct FWP_V4_ADDR_MASK {
     addr: u32,
     mask: u32,
@@ -139,7 +141,7 @@ struct FWPM_FILTER {
 type HANDLE = *mut u8;
 
 #[link(name = "fwpmu")]
-extern "system" {
+unsafe extern "system" {
     fn FwpmEngineOpen(
         server_name: *const u16,
         authn_service: u32,
@@ -267,14 +269,14 @@ impl WfpFirewall {
         let pk = provider_guid();
         let sk = sublayer_guid();
 
-        let proto_field = make_guid(0x89b5c4d3_e2f1_4a3b_8c7d_9e0f1a2b3c4d);
-        let port_field = make_guid(0x79b5c4d3_e2f1_4a3b_8c7d_9e0f1a2b3c4d);
+        let proto_field = make_guid(0x89b5c4d3_e2f1, 0x4a3b_8c7d_9e0f_1a2b_3c4d);
+        let port_field = make_guid(0x79b5c4d3_e2f1, 0x4a3b_8c7d_9e0f_1a2b_3c4d);
 
         let mut filter_index = 0u64;
         for &(start, end) in FORTNITE_PORTS {
             let mut port = start;
             while port <= end {
-                let fk = make_guid(0xfea7a1b0_2a3b_4c5d_8e9f_0000_000000000000 | filter_index);
+                let fk = make_guid(0xfea7a1b0_2a3b, 0x4c5d_8e9f_0000_0000 | filter_index);
                 filter_index += 1;
 
                 let proto_cond = FWPM_FILTER_CONDITION {
@@ -314,7 +316,7 @@ impl WfpFirewall {
                     action_type: FWPM_ACTION_BLOCK,
                     raw_context: std::ptr::null_mut(),
                     reserved1: std::ptr::null_mut(),
-                    provider_context_key: make_guid(0),
+                    provider_context_key: make_guid(0, 0),
                 };
 
                 let ret = unsafe { FwpmFilterAdd0(handle, &filter, std::ptr::null_mut(), std::ptr::null_mut()) };
@@ -332,12 +334,13 @@ impl WfpFirewall {
         let desc = to_wide("Allow Fortnite UDP to region");
         let pk = provider_guid();
         let sk = sublayer_guid();
-        let addr_field = make_guid(0x49abf7c6_c6a7_4b6d_8f3a_0a1b2c3d4e5f);
-        let proto_field = make_guid(0x89b5c4d3_e2f1_4a3b_8c7d_9e0f1a2b3c4d);
+        let addr_field = make_guid(0x49abf7c6_c6a7, 0x4b6d_8f3a_0a1b_2c3d_4e5f);
+        let proto_field = make_guid(0x89b5c4d3_e2f1, 0x4a3b_8c7d_9e0f_1a2b_3c4d);
 
         for (i, cidr) in cidrs.iter().enumerate() {
             let addr_mask = cidr_to_addrmask(cidr);
-            let fk = make_guid(0xfea7a1b0_ffff_4c5d_8e9f_0000_0000_0000_0000 | (i as u128));
+            let low = 0x4c5d_8e9f_0000_0000 | (i as u64);
+            let fk = make_guid(0xfea7a1b0_ffff, low);
 
             let addr_cond = FWPM_FILTER_CONDITION {
                 field_key: addr_field,
@@ -376,7 +379,7 @@ impl WfpFirewall {
                 action_type: FWPM_ACTION_PERMIT,
                 raw_context: std::ptr::null_mut(),
                 reserved1: std::ptr::null_mut(),
-                provider_context_key: make_guid(0),
+                provider_context_key: make_guid(0, 0),
             };
 
             let ret = unsafe { FwpmFilterAdd0(handle, &filter, std::ptr::null_mut(), std::ptr::null_mut()) };
