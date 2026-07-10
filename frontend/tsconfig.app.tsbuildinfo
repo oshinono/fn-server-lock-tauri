@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/vite-env.d.ts","./src/components/connectionmonitor.tsx","./src/components/firewallcontrol.tsx","./src/components/header.tsx","./src/components/regionselector.tsx","./src/i18n/index.ts","./src/store/usestore.ts"],"version":"5.7.3"}

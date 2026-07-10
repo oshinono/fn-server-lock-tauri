@@ -1,0 +1,21 @@
+[package]
+name = "routify-app"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "routify_app"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+domain = { path = "../crates/domain" }
+application = { path = "../crates/application" }
+infrastructure = { path = "../crates/infrastructure" }
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+tracing = "0.1"

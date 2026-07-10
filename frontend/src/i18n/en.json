@@ -1,0 +1,37 @@
+{
+  "app.title": "Routify",
+  "app.subtitle": "Fortnite Region Lock",
+
+  "region.title": "Available Regions",
+  "region.fetch": "Fetch IP Ranges",
+  "region.fetching": "Fetching...",
+  "region.select_hint": "Select regions to allow",
+  "region.no_data": "No data. Fetch IP ranges first.",
+
+  "firewall.title": "Firewall Control",
+  "firewall.apply": "Apply Rules",
+  "firewall.clear": "Clear Rules",
+  "firewall.active": "Rules Active",
+  "firewall.inactive": "Rules Inactive",
+  "firewall.no_regions": "Select at least one region",
+
+  "monitor.title": "Connection Monitor",
+  "monitor.start": "Start Monitoring",
+  "monitor.stop": "Stop Monitoring",
+  "monitor.no_connections": "No active Fortnite connections",
+  "monitor.ip": "Remote IP",
+  "monitor.port": "Port",
+  "monitor.provider": "Provider",
+  "monitor.region": "Region",
+
+  "status.region": "Region",
+  "status.provider": "Provider",
+  "status.cidrs": "CIDR count",
+  "status.ping": "Ping",
+
+  "lang.en": "English",
+  "lang.ru": "Русский",
+
+  "error.generic": "Error",
+  "error.no_endpoints": "Fetch IP ranges first"
+}

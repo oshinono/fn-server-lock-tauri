@@ -1,0 +1,37 @@
+{
+  "app.title": "Routify",
+  "app.subtitle": "Блокировка региона Fortnite",
+
+  "region.title": "Доступные регионы",
+  "region.fetch": "Загрузить IP-диапазоны",
+  "region.fetching": "Загрузка...",
+  "region.select_hint": "Выберите разрешённые регионы",
+  "region.no_data": "Нет данных. Сначала загрузите IP-диапазоны.",
+
+  "firewall.title": "Управление файрволом",
+  "firewall.apply": "Применить правила",
+  "firewall.clear": "Очистить правила",
+  "firewall.active": "Правила активны",
+  "firewall.inactive": "Правила неактивны",
+  "firewall.no_regions": "Выберите хотя бы один регион",
+
+  "monitor.title": "Мониторинг соединений",
+  "monitor.start": "Запустить мониторинг",
+  "monitor.stop": "Остановить мониторинг",
+  "monitor.no_connections": "Нет активных соединений Fortnite",
+  "monitor.ip": "Удалённый IP",
+  "monitor.port": "Порт",
+  "monitor.provider": "Провайдер",
+  "monitor.region": "Регион",
+
+  "status.region": "Регион",
+  "status.provider": "Провайдер",
+  "status.cidrs": "Количество CIDR",
+  "status.ping": "Пинг",
+
+  "lang.en": "English",
+  "lang.ru": "Русский",
+
+  "error.generic": "Ошибка",
+  "error.no_endpoints": "Сначала загрузите IP-диапазоны"
+}
