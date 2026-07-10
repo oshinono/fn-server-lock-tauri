@@ -45,9 +45,15 @@
 |---|---|
 | Фреймворк | React + TypeScript |
 | Сборка | Vite |
-| UI-компоненты | Ant Design / Mantine (на выбор при реализации) |
+| Стилизация | **Tailwind CSS** (обязательная зависимость shadcn/ui) |
+| UI-компоненты | **shadcn/ui** — используется нативно, "как в исходнике": компоненты устанавливаются через официальный CLI (`npx shadcn@latest add button table dialog ...`) и копируются как обычный исходный код проекта в `src-frontend/src/components/ui/`, без npm-пакета и без кастомных оберток поверх. Структура файлов, имена компонентов и API — точно как в оригинальной документации shadcn/ui, без переименований и модификации внутренней логики компонентов |
+| Примитивы (используются shadcn/ui под капотом) | **Radix UI** (`@radix-ui/react-*`) — устанавливаются автоматически при добавлении компонентов через shadcn CLI |
+| Утилиты для className | `clsx` + `tailwind-merge` (стандартный набор для shadcn/ui, включается автоматически при инициализации) |
+| Иконки (используются в shadcn/ui компонентах по умолчанию) | `lucide-react` |
 | Графики (опционально, RTT-визуализация) | `recharts` |
 | Состояние | React Context / Zustand |
+
+**Важно про "нативность" shadcn/ui:** компоненты не оборачиваются в собственный дизайн-слой и не абстрагируются — используются напрямую как есть после `shadcn add`, чтобы сохранить полную совместимость с апстримом (обновления компонентов, документация, примеры кода из официальных источников применимы без адаптации). Кастомизация темы — только через стандартный `tailwind.config.js`/CSS-переменные (`--background`, `--primary` и т.д.), как это предусмотрено самим shadcn/ui, без правки исходников компонентов.
 
 **Примечание по Npcap:** для работы `pcap`-крейта на целевой машине должен быть установлен Npcap (либо приложение должно проверять его наличие при старте и подсказывать пользователю установить, если отсутствует).
 
@@ -155,17 +161,30 @@ fortnite-region-lock/
 │   ├── Cargo.toml
 │   └── tauri.conf.json
 │
-└── src-frontend/
+└── src-frontend/                  # обычный React-проект
     ├── src/
     │   ├── components/
-    │   │   ├── ServerTable.tsx
-    │   │   ├── RegionSelector.tsx
-    │   │   ├── LiveConnectionStatus.tsx
-    │   │   ├── RulesControlPanel.tsx
+    │   │   ├── ui/                    # shadcn/ui — нативные компоненты "как в исходнике"
+    │   │   │   ├── button.tsx
+    │   │   │   ├── table.tsx
+    │   │   │   ├── dialog.tsx
+    │   │   │   ├── badge.tsx
+    │   │   │   ├── select.tsx
+    │   │   │   ├── card.tsx
+    │   │   │   └── ...                # добавляются по мере необходимости через `shadcn add`
+    │   │   ├── ServerTable.tsx         # использует ui/table, ui/badge
+    │   │   ├── RegionSelector.tsx      # использует ui/select
+    │   │   ├── LiveConnectionStatus.tsx # использует ui/card, ui/badge
+    │   │   ├── RulesControlPanel.tsx    # использует ui/button, ui/dialog (подтверждение сброса)
     │   │   └── PingRankingChart.tsx
+    │   ├── lib/
+    │   │   └── utils.ts               # cn() helper (clsx + tailwind-merge) — стандартный для shadcn/ui
     │   ├── hooks/
     │   │   └── useTauriEvents.ts
     │   └── App.tsx
+    ├── components.json                # конфиг shadcn/ui CLI (пути, алиасы, стиль)
+    ├── tailwind.config.js
+    ├── postcss.config.js
     ├── package.json
     └── vite.config.ts
 ```
@@ -215,5 +234,6 @@ fortnite-region-lock/
 4. **Infrastructure: firewall** (`wfp_firewall_repository`, крейт `windows`) — реализация apply/clear правил через WFP, кнопки "Включить фильтр"/"Сбросить" (наиболее рискованная и сложная часть — начинать с неё пораньше).
 5. **Infrastructure: мониторинг** (`wfp_connection_monitor`, крейт `windows`) — реализация live-статуса подключения через WFP callout.
 6. **Tauri Composition Root** — регистрация всех команд, связка с use case'ами.
-7. **Frontend** — компоненты таблицы, селектора региона, панели управления правилами, live-виджета; подписка на Tauri-события.
-8. **Сквозное тестирование** — ручная проверка на реальном Fortnite: применение правил → запуск матчмейкинга → проверка live-статуса → сброс правил.
+7. **Frontend: инициализация** — `npm create vite` (React + TS), установка Tailwind, `npx shadcn@latest init` (создание `components.json`, базовых CSS-переменных темы), затем поочерёдное добавление нужных компонентов через `npx shadcn@latest add <component>` по мере разработки экранов.
+8. **Frontend: компоненты** — таблица серверов, селектор региона, панель управления правилами, live-виджет; подписка на Tauri-события.
+9. **Сквозное тестирование** — ручная проверка на реальном Fortnite: применение правил → запуск матчмейкинга → проверка live-статуса → сброс правил.

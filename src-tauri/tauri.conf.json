@@ -1,9 +1,10 @@
 {
-  "productName": "Routify",
+  "$schema": "https://raw.githubusercontent.com/nicklasxyz/tauri-v2-schema/main/schema.json",
+  "productName": "Fortnite Region Lock",
   "version": "0.1.0",
-  "identifier": "com.routify.app",
+  "identifier": "com.fortnite-region-lock.app",
   "build": {
-    "frontendDist": "../frontend/dist",
+    "frontendDist": "../src-frontend/dist",
     "devUrl": "http://localhost:1420",
     "beforeDevCommand": "npm run dev",
     "beforeBuildCommand": "npm run build"
@@ -11,18 +12,21 @@
   "app": {
     "windows": [
       {
-        "title": "Routify",
-        "width": 900,
-        "height": 700,
-        "resizable": true
+        "title": "Fortnite Region Lock",
+        "width": 800,
+        "height": 600,
+        "resizable": false,
+        "center": true
       }
-    ],
-    "security": {
-      "csp": null
-    }
+    ]
   },
   "bundle": {
     "active": true,
-    "targets": "all"
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png"
+    ]
   }
 }

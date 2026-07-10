@@ -1,163 +1,122 @@
-use std::fmt;
-use std::net::Ipv4Addr;
+use std::net::IpAddr;
 use std::str::FromStr;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct IpCidr {
-    network: Ipv4Addr,
+    address: IpAddr,
     prefix_len: u8,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum CidrError {
-    InvalidFormat(String),
-    InvalidPrefix(u8),
-}
-
-impl FromStr for IpCidr {
-    type Err = CidrError;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let parts: Vec<&str> = s.split('/').collect();
-        if parts.len() != 2 {
-            return Err(CidrError::InvalidFormat(s.to_string()));
-        }
-
-        let network: Ipv4Addr = parts[0]
-            .parse()
-            .map_err(|_| CidrError::InvalidFormat(s.to_string()))?;
-
-        let prefix_len: u8 = parts[1]
-            .parse()
-            .map_err(|_| CidrError::InvalidFormat(s.to_string()))?;
-
-        if prefix_len > 32 {
-            return Err(CidrError::InvalidPrefix(prefix_len));
-        }
-
-        let masked = u32_to_ip(ip_to_u32(network) & prefix_mask(prefix_len));
-        Ok(IpCidr {
-            network: masked,
-            prefix_len,
-        })
-    }
-}
-
 impl IpCidr {
-    pub fn new(network: Ipv4Addr, prefix_len: u8) -> Result<Self, CidrError> {
-        if prefix_len > 32 {
-            return Err(CidrError::InvalidPrefix(prefix_len));
-        }
-        let masked = u32_to_ip(ip_to_u32(network) & prefix_mask(prefix_len));
-        Ok(IpCidr {
-            network: masked,
-            prefix_len,
-        })
+    pub fn new(address: IpAddr, prefix_len: u8) -> Self {
+        Self { address, prefix_len }
     }
 
-    pub fn network(&self) -> Ipv4Addr {
-        self.network
+    pub fn address(&self) -> &IpAddr {
+        &self.address
     }
 
     pub fn prefix_len(&self) -> u8 {
         self.prefix_len
     }
 
-    pub fn contains(&self, ip: Ipv4Addr) -> bool {
-        let ip_u32 = ip_to_u32(ip);
-        let net_u32 = ip_to_u32(self.network);
-        let mask = prefix_mask(self.prefix_len);
-        (ip_u32 & mask) == net_u32
-    }
-
-    pub fn first_addr(&self) -> Ipv4Addr {
-        self.network
-    }
-
-    pub fn last_addr(&self) -> Ipv4Addr {
-        let net = ip_to_u32(self.network);
-        let host_bits = 32u32.wrapping_sub(self.prefix_len as u32);
-        u32_to_ip(net | (if host_bits >= 32 { 0 } else { (1u64 << host_bits) as u32 - 1 }))
-    }
-
-    pub fn sample_ips(&self, count: usize) -> Vec<Ipv4Addr> {
-        let total = self.host_count();
-        if total == 0 {
-            return vec![self.network];
+    pub fn contains(&self, other: &IpAddr) -> bool {
+        match (self.address, other) {
+            (IpAddr::V4(base), IpAddr::V4(ip)) => {
+                let base_bits = u32::from(base);
+                let ip_bits = u32::from(*ip);
+                let mask = if self.prefix_len == 0 {
+                    0
+                } else {
+                    !0u32 << (32 - self.prefix_len)
+                };
+                (base_bits & mask) == (ip_bits & mask)
+            }
+            (IpAddr::V6(base), IpAddr::V6(ip)) => {
+                let base_bits = u128::from(base);
+                let ip_bits = u128::from(*ip);
+                let mask = if self.prefix_len == 0 {
+                    0
+                } else {
+                    !0u128 << (128 - self.prefix_len)
+                };
+                (base_bits & mask) == (ip_bits & mask)
+            }
+            _ => false,
         }
-        let step = (total / count as u32).max(1);
-        (0..count)
-            .map(|i| {
-                let offset = (i as u32 * step).min(total - 1);
-                u32_to_ip(ip_to_u32(self.network) + offset)
-            })
-            .collect()
     }
 
-    fn host_count(&self) -> u32 {
-        if self.prefix_len >= 31 {
-            return 1;
+    pub fn first_addr(&self) -> IpAddr {
+        let bits = match self.address {
+            IpAddr::V4(a) => u32::from(a),
+            IpAddr::V6(a) => u128::from(a) as u32,
+        };
+        IpAddr::V4(std::net::Ipv4Addr::from(bits))
+    }
+}
+
+impl std::fmt::Display for IpCidr {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}/{}", self.address, self.prefix_len)
+    }
+}
+
+#[derive(Debug)]
+pub enum CidrParseError {
+    InvalidFormat,
+    MissingSlash,
+    InvalidIp,
+    InvalidPrefix,
+}
+
+impl std::fmt::Display for CidrParseError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            CidrParseError::InvalidFormat => write!(f, "invalid CIDR format"),
+            CidrParseError::MissingSlash => write!(f, "missing '/' in CIDR"),
+            CidrParseError::InvalidIp => write!(f, "invalid IP address"),
+            CidrParseError::InvalidPrefix => write!(f, "invalid prefix length"),
         }
-        let host_bits = 32 - self.prefix_len;
-        (1u32 << host_bits) - 2
     }
 }
 
-fn ip_to_u32(ip: Ipv4Addr) -> u32 {
-    u32::from(ip)
-}
+impl FromStr for IpCidr {
+    type Err = CidrParseError;
 
-fn u32_to_ip(val: u32) -> Ipv4Addr {
-    Ipv4Addr::from(val)
-}
-
-fn prefix_mask(len: u8) -> u32 {
-    if len == 0 {
-        return 0;
-    }
-    (!0u32) << (32u32.saturating_sub(len as u32))
-}
-
-impl fmt::Display for IpCidr {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}/{}", self.network, self.prefix_len)
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let s = s.trim();
+        let (ip_str, prefix_str) = s
+            .split_once('/')
+            .ok_or(CidrParseError::MissingSlash)?;
+        let address: IpAddr = ip_str.parse().map_err(|_| CidrParseError::InvalidIp)?;
+        let prefix_len: u8 = prefix_str.parse().map_err(|_| CidrParseError::InvalidPrefix)?;
+        Ok(Self { address, prefix_len })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::net::Ipv4Addr;
 
     #[test]
-    fn test_parse_valid() {
-        let cidr: IpCidr = "10.0.0.0/24".parse().unwrap();
-        assert_eq!(cidr.network(), Ipv4Addr::new(10, 0, 0, 0));
-        assert_eq!(cidr.prefix_len(), 24);
+    fn test_cidr_contains_v4() {
+        let cidr: IpCidr = "10.0.0.0/8".parse().unwrap();
+        assert!(cidr.contains(&IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1))));
+        assert!(cidr.contains(&IpAddr::V4(Ipv4Addr::new(10, 255, 255, 255))));
+        assert!(!cidr.contains(&IpAddr::V4(Ipv4Addr::new(11, 0, 0, 1))));
     }
 
     #[test]
-    fn test_parse_without_prefix() {
-        let result: Result<IpCidr, _> = "10.0.0.0".parse();
-        assert!(result.is_err());
+    fn test_cidr_parse_error() {
+        assert!("not-a-cidr".parse::<IpCidr>().is_err());
+        assert!("1.2.3.4".parse::<IpCidr>().is_err());
+        assert!("1.2.3.4/33".parse::<IpCidr>().is_err());
     }
 
     #[test]
-    fn test_contains() {
+    fn test_cidr_display() {
         let cidr: IpCidr = "192.168.1.0/24".parse().unwrap();
-        assert!(cidr.contains(Ipv4Addr::new(192, 168, 1, 50)));
-        assert!(!cidr.contains(Ipv4Addr::new(192, 168, 2, 50)));
-    }
-
-    #[test]
-    fn test_first_last_addr() {
-        let cidr: IpCidr = "10.0.0.0/24".parse().unwrap();
-        assert_eq!(cidr.first_addr(), Ipv4Addr::new(10, 0, 0, 0));
-        assert_eq!(cidr.last_addr(), Ipv4Addr::new(10, 0, 0, 255));
-    }
-
-    #[test]
-    fn test_display() {
-        let cidr: IpCidr = "172.16.0.0/16".parse().unwrap();
-        assert_eq!(cidr.to_string(), "172.16.0.0/16");
+        assert_eq!(cidr.to_string(), "192.168.1.0/24");
     }
 }
