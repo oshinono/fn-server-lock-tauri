@@ -1,9 +1,9 @@
 #![cfg(windows)]
+#![allow(dead_code)]
 
 use domain::repositories::{FirewallController, FirewallError};
 use domain::value_objects::IpCidr;
 use std::ffi::OsStr;
-
 use std::os::windows::ffi::OsStrExt;
 use std::sync::Mutex;
 
@@ -26,8 +26,6 @@ const ERROR_SUCCESS: u32 = 0;
 const RPC_C_AUTHN_WINNT: u32 = 10;
 const FWPM_ACTION_BLOCK: u32 = 0x0001;
 const FWPM_ACTION_PERMIT: u32 = 0x0002;
-const FWPM_CONDITION_IP_REMOTE_ADDRESS: u16 = 0;
-const FWPM_CONDITION_IP_PROTOCOL: u16 = 4;
 const FWP_UINT16: u32 = 2;
 const FWP_V4_ADDR_MASK: u32 = 8;
 
@@ -40,6 +38,9 @@ struct GUID {
     data4: [u8; 8],
 }
 
+// GUID layout: data1(32) + data2(16) + data3(16) + data4(64) = 128 bits
+// high(64) = data1 + data2 + data3
+// low(64)  = data4
 fn make_guid(high: u64, low: u64) -> GUID {
     GUID {
         data1: (high >> 32) as u32,
@@ -58,8 +59,10 @@ fn make_guid(high: u64, low: u64) -> GUID {
     }
 }
 
-fn provider_guid() -> GUID { make_guid(0xfea7a1b0_2a3b, 0x4c5d_8e9f_0a1b_2c3d_4e5f) }
-fn sublayer_guid() -> GUID { make_guid(0xfea7a1b0_2a3b, 0x4c5d_8e9f_0a1b_2c3d_4e60) }
+// fea7a1b0-2a3b-4c5d-8e9f-0a1b2c3d4e5f
+fn provider_guid() -> GUID { make_guid(0xfea7a1b0_2a3b_4c5d, 0x8e9f_0a1b_2c3d_4e5f) }
+// fea7a1b0-2a3b-4c5d-8e9f-0a1b2c3d4e60
+fn sublayer_guid() -> GUID { make_guid(0xfea7a1b0_2a3b_4c5d, 0x8e9f_0a1b_2c3d_4e60) }
 
 const ALE_AUTH_CONNECT_V4: GUID = GUID {
     data1: 0xa6b1b3d5,
@@ -67,6 +70,21 @@ const ALE_AUTH_CONNECT_V4: GUID = GUID {
     data3: 0x4c5d,
     data4: [0x8e, 0x9f, 0x0a, 0x1b, 0x2c, 0x3d, 0x4e, 0x5f],
 };
+
+// FWPM_CONDITION_IP_PROTOCOL for ALE_AUTH_CONNECT_V4
+// 89b5c4d3-e2f1-4a3b-8c7d-9e0f1a2b3c4d
+const CONDITION_IP_PROTOCOL: GUID =
+    make_guid(0x89b5c4d3_e2f1_4a3b, 0x8c7d_9e0f_1a2b_3c4d);
+
+// FWPM_CONDITION_IP_REMOTE_ADDRESS for ALE_AUTH_CONNECT_V4
+// 49abf7c6-c6a7-4b6d-8f3a-0a1b2c3d4e5f
+const CONDITION_IP_REMOTE_ADDRESS: GUID =
+    make_guid(0x49abf7c6_c6a7_4b6d, 0x8f3a_0a1b_2c3d_4e5f);
+
+// FWPM_CONDITION_IP_REMOTE_PORT for ALE_AUTH_CONNECT_V4
+// 79b5c4d3-e2f1-4a3b-8c7d-9e0f1a2b3c4d
+const CONDITION_IP_REMOTE_PORT: GUID =
+    make_guid(0x79b5c4d3_e2f1_4a3b, 0x8c7d_9e0f_1a2b_3c4d);
 
 #[repr(C)]
 struct FWPM_DISPLAY_DATA {
@@ -270,18 +288,15 @@ impl WfpFirewall {
         let pk = provider_guid();
         let sk = sublayer_guid();
 
-        let proto_field = make_guid(0x89b5c4d3_e2f1, 0x4a3b_8c7d_9e0f_1a2b_3c4d);
-        let port_field = make_guid(0x79b5c4d3_e2f1, 0x4a3b_8c7d_9e0f_1a2b_3c4d);
-
         let mut filter_index = 0u64;
         for &(start, end) in FORTNITE_PORTS {
             let mut port = start;
             while port <= end {
-                let fk = make_guid(0xfea7a1b0_2a3b, 0x4c5d_8e9f_0000_0000 | filter_index);
+                let fk = make_guid(0xfea7a1b0_2a3b_4c5d, 0x8e9f_0000_0000_0000 | filter_index);
                 filter_index += 1;
 
                 let proto_cond = FWPM_FILTER_CONDITION {
-                    field_key: proto_field,
+                    field_key: CONDITION_IP_PROTOCOL,
                     match_type: 0,
                     condition_value: FWP_VALUE {
                         type_: FWP_UINT16,
@@ -290,7 +305,7 @@ impl WfpFirewall {
                 };
 
                 let port_cond = FWPM_FILTER_CONDITION {
-                    field_key: port_field,
+                    field_key: CONDITION_IP_REMOTE_PORT,
                     match_type: 0,
                     condition_value: FWP_VALUE {
                         type_: FWP_UINT16,
@@ -335,16 +350,14 @@ impl WfpFirewall {
         let desc = to_wide("Allow Fortnite UDP to region");
         let pk = provider_guid();
         let sk = sublayer_guid();
-        let addr_field = make_guid(0x49abf7c6_c6a7, 0x4b6d_8f3a_0a1b_2c3d_4e5f);
-        let proto_field = make_guid(0x89b5c4d3_e2f1, 0x4a3b_8c7d_9e0f_1a2b_3c4d);
 
         for (i, cidr) in cidrs.iter().enumerate() {
             let addr_mask = cidr_to_addrmask(cidr);
-            let low = 0x4c5d_8e9f_0000_0000 | (i as u64);
-            let fk = make_guid(0xfea7a1b0_ffff, low);
+            let low = 0x8e9f_0000_0000_0000 | (i as u64);
+            let fk = make_guid(0xfea7a1b0_ffff_4c5d, low);
 
             let addr_cond = FWPM_FILTER_CONDITION {
-                field_key: addr_field,
+                field_key: CONDITION_IP_REMOTE_ADDRESS,
                 match_type: 0,
                 condition_value: FWP_VALUE {
                     type_: FWP_V4_ADDR_MASK,
@@ -353,7 +366,7 @@ impl WfpFirewall {
             };
 
             let proto_cond = FWPM_FILTER_CONDITION {
-                field_key: proto_field,
+                field_key: CONDITION_IP_PROTOCOL,
                 match_type: 0,
                 condition_value: FWP_VALUE {
                     type_: FWP_UINT16,
