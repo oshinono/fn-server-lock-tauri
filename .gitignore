@@ -1,0 +1,15 @@
+target/
+node_modules/
+src-frontend/node_modules/
+src-frontend/dist/
+
+.env
+.env.*.local
+
+.vscode/
+.idea/
+
+*.log
+*.swp
+*.swo
+.DS_Store
