@@ -32,6 +32,7 @@ const FWP_UINT16: u32 = 2;
 const FWP_V4_ADDR_MASK: u32 = 8;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 struct GUID {
     data1: u32,
     data2: u16,
