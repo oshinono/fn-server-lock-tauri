@@ -41,7 +41,7 @@ struct GUID {
 // GUID layout: data1(32) + data2(16) + data3(16) + data4(64) = 128 bits
 // high(64) = data1 + data2 + data3
 // low(64)  = data4
-fn make_guid(high: u64, low: u64) -> GUID {
+const fn make_guid(high: u64, low: u64) -> GUID {
     GUID {
         data1: (high >> 32) as u32,
         data2: (high >> 16) as u16,
